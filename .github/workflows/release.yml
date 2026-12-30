@@ -1,7 +1,15 @@
 name: Release
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release
+        required: true
+        type: string
   push:
     tags: ['v*.*.*']
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 permissions:
   contents: read
 jobs:
@@ -11,18 +19,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: refs/tags/${{ env.RELEASE_TAG }}
       - uses: actions/setup-go@v5
         with:
           go-version: stable
           cache: false
       - name: Validate and test
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           go vet ./...
           go test -race ./...
       - name: Build six targets and check the Linux CLI
         run: |
-          VERSION="${GITHUB_REF_NAME#v}" scripts/build.sh
+          VERSION="${RELEASE_TAG#v}" scripts/build.sh
           python3 scripts/smoke.py dist/audit-linux-amd64/audit
           scripts/package.sh
           cd release
@@ -47,6 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "VibeAudit $GITHUB_REF_NAME" --generate-notes \
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "VibeAudit $RELEASE_TAG" --generate-notes \
             release/audit-*.zip release/SHA256SUMS
