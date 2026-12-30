@@ -1,0 +1,25 @@
+name: VibeAudit CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go run ./cmd/audit scan .
+      - run: scripts/build.sh
+      - run: python3 scripts/smoke.py dist/audit-linux-amd64/audit
+      - run: scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibeaudit-release
+          path: release/

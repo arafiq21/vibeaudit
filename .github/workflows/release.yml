@@ -1,0 +1,52 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Validate and test
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          go vet ./...
+          go test -race ./...
+      - name: Build six targets and check the Linux CLI
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}" scripts/build.sh
+          python3 scripts/smoke.py dist/audit-linux-amd64/audit
+          scripts/package.sh
+          cd release
+          test "$(find . -name 'audit-*.zip' | wc -l)" -eq 6
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: release/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: release
+      - name: Publish archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "VibeAudit $GITHUB_REF_NAME" --generate-notes \
+            release/audit-*.zip release/SHA256SUMS
